@@ -1,6 +1,3 @@
 // Lesestoff — one-time setup. See SETUP.md.
-// Paste your Google Apps Script web app URL and the shared secret you set in
-// Script Properties (APP_SECRET). The secret keeps the passage generator from
-// being an open Haiku proxy if the URL ever leaks.
-window.LESESTOFF_SCRIPT_URL = "";
-window.LESESTOFF_SECRET = "";
+window.LESESTOFF_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbw1vcF3aykdX9HO3II79GDRal_GAQYgl-1UYzVAnWOfZCPqloDr2uRH0aAwiYd7AFUskQ/exec";
+window.LESESTOFF_SECRET = "les_wPlz_Ko0jXZRP5Fz9N100fRy3sRPmX46";
