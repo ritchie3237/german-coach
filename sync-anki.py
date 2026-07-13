@@ -86,8 +86,26 @@ def split_pipe(value):
     return value.strip(), ""
 
 
+def is_vocab_term(term, had_pipe):
+    """A clean vocab term (to weave into passages) vs. a whole-sentence card.
+
+    'term | example' cards are always terms. Pipe-less cards are terms only if
+    they're short and don't read as a sentence (matches the Anki card-format
+    convention: a term's pre-pipe segment is a short noun/verb phrase, never a
+    full sentence)."""
+    if had_pipe:
+        return True
+    words = term.split()
+    if len(words) > 4:
+        return False
+    if term[-1:] in (".", "?", "!"):
+        return False
+    return True
+
+
 def build_words(notes, cards_by_id):
     words = []
+    dropped = 0
     for n in notes:
         fields = n.get("fields", {})
         front = clean(fields.get("Front", {}).get("value", ""))
@@ -96,6 +114,12 @@ def build_words(notes, cards_by_id):
             continue
         term, example = split_pipe(front)
         gloss, _ = split_pipe(back)
+
+        # skip whole-sentence cards — they aren't single vocab words, and feeding
+        # them as targets pollutes passages with names and over-highlights commons
+        if not is_vocab_term(term, "|" in front):
+            dropped += 1
+            continue
 
         # maturity: weakest of the note's two cards
         intervals, reps_list, is_new = [], [], False
@@ -116,7 +140,7 @@ def build_words(notes, cards_by_id):
             "reps": min(reps_list) if reps_list else 0,
             "is_new": is_new,
         })
-    return words
+    return words, dropped
 
 
 # ----------------------------------------------------------------- config / push
@@ -157,8 +181,8 @@ def main():
     cards = anki("cardsInfo", cards=all_card_ids) if all_card_ids else []
     cards_by_id = {c["cardId"]: c for c in cards}
 
-    words = build_words(notes, cards_by_id)
-    print("Parsed %d vocab words from Anki." % len(words))
+    words, dropped = build_words(notes, cards_by_id)
+    print("Parsed %d vocab terms from Anki (skipped %d whole-sentence cards)." % (len(words), dropped))
 
     if dump:
         print(json.dumps(words[:5], ensure_ascii=False, indent=2))
