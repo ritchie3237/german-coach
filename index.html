@@ -150,23 +150,47 @@
     font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; white-space: nowrap;
   }
 
-  /* settings sheet */
-  #sheet-wrap {
+  /* settings + looked-up sheets */
+  #sheet-wrap, #words-wrap {
     position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.35);
     display: none; align-items: flex-end; justify-content: center;
   }
-  #sheet-wrap.show { display: flex; }
-  #sheet {
+  #sheet-wrap.show, #words-wrap.show { display: flex; }
+  #sheet, #words-sheet {
     background: var(--bg); width: 100%; max-width: 640px;
     border-radius: 20px 20px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
   }
-  #sheet h2 { font-size: 17px; margin-bottom: 14px; }
+  #sheet h2, #words-sheet h2 { font-size: 17px; margin-bottom: 14px; }
   .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
   .lv-btns { display: flex; gap: 6px; }
   .lv { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
   .lv.sel { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
-  #sheet .close { display: block; width: 100%; margin-top: 16px; border: none; background: var(--accent); color: #fff; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  #sheet .close, #words-sheet .close { display: block; width: 100%; margin-top: 16px; border: none; background: var(--accent); color: #fff; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
   #sheet .reset { display: block; width: 100%; margin-top: 8px; border: none; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+
+  /* active-recall step */
+  .recall {
+    display: flex; align-items: center; gap: 12px; cursor: pointer;
+    padding: 12px 13px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: 12px; background: transparent;
+  }
+  .recall:last-child { margin-bottom: 0; }
+  .recall .r-en { flex: 1; font-size: 16px; }
+  .recall .r-de { font-size: 16px; font-weight: 700; color: var(--accent); opacity: 0; transition: opacity .15s; }
+  .recall.shown { border-color: transparent; background: var(--accent-soft); }
+  .recall.shown .r-de { opacity: 1; }
+  .recall .r-hint { font-size: 12.5px; color: var(--muted); flex: none; }
+  .recall.shown .r-hint { display: none; }
+
+  /* looked-up words panel (reuses sheet chrome) */
+  #words-sheet { max-height: 78vh; overflow-y: auto; }
+  .tap-group { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 2px 8px; }
+  .tap-row { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+  .tap-row:last-child { border-bottom: none; }
+  .tap-de { font-weight: 600; flex: none; min-width: 40%; }
+  .tap-en { color: var(--muted); flex: 1; }
+  .tap-n { font-size: 12px; color: var(--muted); flex: none; }
+  .tap-new { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 7px; flex: none; }
 </style>
 </head>
 <body>
@@ -174,6 +198,7 @@
   <h1><span>Lese</span>stoff</h1>
   <div class="pills">
     <span class="pill streak" id="streak-pill" title="Daily streak">🔥 0</span>
+    <span class="pill" id="looked-pill" title="Words you looked up">📖</span>
     <span class="pill" id="level-pill" title="Settings">B1</span>
   </div>
 </header>
@@ -197,6 +222,14 @@
     </div>
     <button class="close" id="sheet-close">Done</button>
     <button class="reset" id="sheet-reset">Reset streak &amp; level</button>
+  </div>
+</div>
+
+<div id="words-wrap">
+  <div id="words-sheet">
+    <h2>Words you looked up</h2>
+    <div id="words-body"><div class="empty" style="padding:24px">Loading…</div></div>
+    <button class="close" id="words-close">Done</button>
   </div>
 </div>
 
@@ -245,6 +278,11 @@ var completedToday = false;
 function api(params) {
   var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
   return fetch(ENDPOINT + "?" + qs + "&secret=" + encodeURIComponent(SECRET)).then(function (r) { return r.json(); });
+}
+
+function post(body) {
+  body.secret = SECRET;
+  return fetch(ENDPOINT, { method: "POST", body: JSON.stringify(body) }).then(function (r) { return r.json(); });
 }
 
 function load(fresh) {
@@ -329,6 +367,12 @@ function render() {
       opts + '<div class="q-why">' + esc(q.why || "") + "</div></div>";
   }).join("");
 
+  // active recall: show today's target words in English, tap to reveal the German
+  var recallHtml = (p.targets || []).filter(function (t) { return t.en; }).map(function (t) {
+    return '<div class="recall"><span class="r-en">' + esc(t.en) + '</span>' +
+      '<span class="r-hint">tap</span><span class="r-de">' + esc(t.de) + "</span></div>";
+  }).join("");
+
   var ratingHtml = completedToday
     ? '<div class="done-note">✓ Done today — 🔥 ' + LS.streak + ' day streak</div>' +
       '<button class="again" id="again-btn">Read another passage →</button>'
@@ -352,6 +396,7 @@ function render() {
     "</div>" +
     (glossHtml ? '<div class="card"><div class="sec-label">Today’s words · tap any word above</div>' + glossHtml + "</div>" : "") +
     (qHtml ? '<div class="card"><div class="sec-label">Verständnis · comprehension</div>' + qHtml + "</div>" : "") +
+    (recallHtml ? '<div class="card"><div class="sec-label">Recall · say it in German, then tap to check</div>' + recallHtml + "</div>" : "") +
     '<div class="card">' + ratingHtml + "</div>";
 
   bind();
@@ -404,9 +449,20 @@ function bind() {
     el.onclick = function () {
       document.querySelectorAll("#passage .w.tapped").forEach(function (x) { x.classList.remove("tapped"); });
       var g = glossIndex[el.dataset.w];
-      if (g) { el.classList.add("tapped"); showTip(el, g); }
-      else { toast("“" + el.textContent + "” — not in today’s glossary"); }
+      if (g) {
+        el.classList.add("tapped");
+        showTip(el, g);
+        // a tap = a word you're still shaky on; log it for the "looked up" review
+        post({ action: "log_tap", word: g.de, en: g.en }).catch(function () {});
+      } else {
+        toast("“" + el.textContent + "” — not in today’s glossary");
+      }
     };
+  });
+
+  // active recall: tap a row to reveal the German
+  document.querySelectorAll(".recall").forEach(function (row) {
+    row.onclick = function () { row.classList.add("shown"); };
   });
 
   document.querySelectorAll(".opt").forEach(function (btn) {
@@ -490,6 +546,43 @@ $("sheet-reset").onclick = function () {
   LS.streak = 0; LS.lastDone = ""; LS.score = 1.0; LS.manual = false;
   $("sheet-wrap").classList.remove("show"); refreshPills(); toast("Reset"); render();
 };
+
+// ---------------------------------------------------------------- looked-up words
+function openWords() {
+  var wrap = $("words-wrap"); wrap.classList.add("show");
+  $("words-body").innerHTML = '<div class="empty" style="padding:24px">Loading…</div>';
+  api({ action: "taps" }).then(function (r) {
+    if (!r.ok) throw new Error(r.error || "error");
+    renderWords(r.taps || []);
+  }).catch(function () {
+    $("words-body").innerHTML = '<div class="empty" style="padding:24px">Couldn’t load your words.</div>';
+  });
+}
+
+function renderWords(taps) {
+  if (!taps.length) {
+    $("words-body").innerHTML = '<div class="empty" style="padding:24px">No look-ups yet. Tap any word in a passage to see its meaning — it’ll collect here so you can spot the ones that keep tripping you up.</div>';
+    return;
+  }
+  var fresh = taps.filter(function (t) { return !t.in_deck; });
+  var known = taps.filter(function (t) { return t.in_deck; });
+  function rows(list) {
+    return list.map(function (t) {
+      var n = t.count > 1 ? '<span class="tap-n">×' + t.count + "</span>" : "";
+      var badge = t.in_deck ? "" : '<span class="tap-new">new</span>';
+      return '<div class="tap-row"><span class="tap-de">' + esc(t.word) + '</span>' +
+        '<span class="tap-en">' + esc(t.en) + "</span>" + n + badge + "</div>";
+    }).join("");
+  }
+  var html = "";
+  if (fresh.length) html += '<div class="tap-group">New — not in your deck yet</div>' + rows(fresh);
+  if (known.length) html += '<div class="tap-group">Already in your deck</div>' + rows(known);
+  $("words-body").innerHTML = html;
+}
+
+$("looked-pill").onclick = openWords;
+$("words-close").onclick = function () { $("words-wrap").classList.remove("show"); };
+$("words-wrap").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 
 // ---------------------------------------------------------------- go
 document.addEventListener("click", function (e) {

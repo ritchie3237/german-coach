@@ -39,6 +39,21 @@ var WORDS_PER_LEVEL = { A2: 5, B1: 6, B2: 7, C1: 8 };
 // pool is large enough to avoid it) - keeps daily passages feeling fresh.
 var REUSE_COOLDOWN_DAYS = 5;
 
+// Everyday settings the passage can be set in, so it isn't all work-German.
+// One is picked at random per generation; the model skips vocab that doesn't fit.
+var TOPICS = [
+  "everyday family life with two young kids",
+  "running training or getting ready for a race",
+  "cooking a healthy dinner at home",
+  "a weekend hike or a climbing trip",
+  "a game of tennis or a workout",
+  "planning a trip or a short holiday",
+  "a small slice-of-life moment (a cafe, a market, chatting with neighbours)",
+  "a light popular-science or technology story",
+  "a situation at the office / at work",
+  "getting things done around the house or with errands",
+];
+
 // ---------------------------------------------------------------- sheet access
 
 function getSpreadsheet() {
@@ -63,6 +78,12 @@ function getVocabSheet() { return getTab("Vocab", VOCAB_HEADERS); }
 
 var PASSAGE_HEADERS = ["id", "date", "level", "title", "json", "created_at"];
 function getPassagesSheet() { return getTab("Passages", PASSAGE_HEADERS); }
+
+// Words the user tapped for a translation while reading = a signal they're still
+// shaky on them. in_deck = whether it's already one of their Anki vocab terms;
+// added_to_anki = a desktop helper has since turned a new one into a card.
+var TAP_HEADERS = ["word", "en", "count", "first_tapped", "last_tapped", "in_deck", "added_to_anki"];
+function getTapsSheet() { return getTab("Taps", TAP_HEADERS); }
 
 function getUsageSheet() { return getTab("Usage", ["timestamp", "input_tokens", "output_tokens", "cost_usd"]); }
 
@@ -123,6 +144,17 @@ function toDateStr(v) {
   return String(v).slice(0, 10);
 }
 
+// Normalize a German word/phrase for matching: lowercase, drop a leading
+// article, strip parenthetical notes and punctuation. "die Abmahnung" and
+// "angucken (separable: ...)" collapse to their bare lemma-ish form.
+function normWord(s) {
+  return String(s).toLowerCase()
+    .replace(/\(.*?\)/g, " ")
+    .replace(/^(der|die|das|ein|eine)\s+/, "")
+    .replace(/[^a-zäöüß]+/g, " ")
+    .trim();
+}
+
 function daysBetween(aStr, bStr) {
   if (!aStr || !bStr) return 99999;
   var a = new Date(aStr + "T00:00:00");
@@ -149,10 +181,31 @@ function doGet(e) {
   if (!checkSecret(e, null)) return jsonOut({ ok: false, error: "bad secret" });
   try {
     if (action === "stats") return jsonOut(statsPayload());
+    if (action === "taps") return jsonOut(tapsPayload());
     return jsonOut(passagePayload(e.parameter || {}));
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   }
+}
+
+// Words the user looked up, newest first, for the "looked up" review panel.
+function tapsPayload() {
+  var sheet = getTapsSheet();
+  var last = sheet.getLastRow();
+  if (last < 2) return { ok: true, taps: [] };
+  var rows = sheet.getRange(2, 1, last - 1, TAP_HEADERS.length).getValues();
+  var taps = rows.map(function (r) {
+    return {
+      word: String(r[0]),
+      en: String(r[1]),
+      count: Number(r[2]) || 0,
+      last_tapped: r[4] instanceof Date ? r[4].toISOString() : String(r[4]),
+      in_deck: r[5] === true || r[5] === "TRUE",
+      added: r[6] === true || r[6] === "TRUE",
+    };
+  });
+  taps.sort(function (a, b) { return String(b.last_tapped).localeCompare(String(a.last_tapped)); });
+  return { ok: true, taps: taps };
 }
 
 function statsPayload() {
@@ -313,7 +366,12 @@ function generatePassage(level, date) {
     "the reader understood the passage (not trivia), each with 3 plausible options and the 0-based index of the correct one. " +
     "Keep the tone calm and encouraging.";
 
-  var user = "Target vocab words to weave in:\n" + targetLines;
+  var topic = TOPICS[Math.floor(Math.random() * TOPICS.length)];
+  var user =
+    "Target vocab words to weave in:\n" + targetLines +
+    "\n\nSet today's passage in this everyday context: " + topic + ". " +
+    "Weave the vocab in naturally; it's completely fine to skip a target word that doesn't fit this context. " +
+    "Prefer everyday human situations over dry business writing unless the context is work.";
 
   var out = callClaude(system, user, schema, 3200);
   if (out && out._err) return out;
@@ -321,6 +379,7 @@ function generatePassage(level, date) {
   // stamp metadata, store, and mark the words used so they cool down
   out.level = level;
   out.date = date;
+  out.topic = topic;
   out.targets = words.map(function (w) { return { de: w.term, en: w.gloss }; });
 
   var id = Utilities.getUuid().slice(0, 8);
@@ -340,12 +399,60 @@ function doPost(e) {
   lock.waitLock(30000);
   try {
     if (body.action === "sync_vocab") return jsonOut(handleSyncVocab(body));
+    if (body.action === "log_tap") return jsonOut(handleLogTap(body));
+    if (body.action === "mark_added") return jsonOut(handleMarkAdded(body));
     return jsonOut({ ok: false, error: "unknown action" });
   } catch (err) {
     return jsonOut({ ok: false, error: String(err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+// Record a glossary tap. Upserts by normalized word: bumps count + last_tapped,
+// or adds a new row (flagging whether it's already one of the user's Anki terms).
+function handleLogTap(body) {
+  var word = String(body.word || "").trim();
+  if (!word) return { ok: false, error: "no word" };
+  var en = String(body.en || "").trim();
+  var nw = normWord(word);
+  if (!nw) return { ok: false, error: "empty word" };
+
+  var sheet = getTapsSheet();
+  var last = sheet.getLastRow();
+  var rows = last >= 2 ? sheet.getRange(2, 1, last - 1, TAP_HEADERS.length).getValues() : [];
+  for (var i = 0; i < rows.length; i++) {
+    if (normWord(rows[i][0]) === nw) {
+      sheet.getRange(i + 2, 3).setValue((Number(rows[i][2]) || 0) + 1); // count
+      sheet.getRange(i + 2, 5).setValue(new Date());                    // last_tapped
+      return { ok: true };
+    }
+  }
+  var inDeck = false;
+  var vocab = readVocab();
+  for (var j = 0; j < vocab.length; j++) {
+    if (normWord(vocab[j].term) === nw) { inDeck = true; break; }
+  }
+  sheet.appendRow([word, en, 1, new Date(), new Date(), inDeck, false]);
+  return { ok: true };
+}
+
+// Desktop Anki helper calls this after turning looked-up new words into cards.
+function handleMarkAdded(body) {
+  var words = (body.words || []).map(normWord);
+  if (!words.length) return { ok: true, marked: 0 };
+  var sheet = getTapsSheet();
+  var last = sheet.getLastRow();
+  if (last < 2) return { ok: true, marked: 0 };
+  var rows = sheet.getRange(2, 1, last - 1, TAP_HEADERS.length).getValues();
+  var marked = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (words.indexOf(normWord(rows[i][0])) >= 0) {
+      sheet.getRange(i + 2, 7).setValue(true); // added_to_anki
+      marked++;
+    }
+  }
+  return { ok: true, marked: marked };
 }
 
 // Replace the vocab snapshot with the words the desktop job pulled from Anki.
