@@ -1,6 +1,6 @@
 // Lesestoff service worker — cache the app shell, always hit the network for
 // passages. Bump CACHE to ship shell changes.
-var CACHE = "lesestoff-v2";
+var CACHE = "lesestoff-v3";
 var SHELL = ["index.html", "config.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "favicon-32.png"];
 
 self.addEventListener("install", function (e) {

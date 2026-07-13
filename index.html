@@ -267,12 +267,20 @@ function load(fresh) {
   });
 }
 
+function fmtCost(c) {
+  c = c || 0;
+  if (c === 0) return "$0.00";
+  if (c < 0.005) return "<$0.01";
+  return "$" + c.toFixed(2);
+}
+
 function loadStats() {
   api({ action: "stats" }).then(function (s) {
     if (!s.ok) return;
-    var cost = s.month_cost_usd || 0;
-    var costStr = cost > 0 && cost < 0.005 ? "fractions of a cent" : "$" + cost.toFixed(2);
-    $("footer").innerHTML = s.vocab_count + " words from Anki · Claude spend this month: " + costStr;
+    $("footer").innerHTML =
+      'Claude API spend &nbsp;·&nbsp; <b>this week ' + fmtCost(s.week_cost_usd) +
+      '</b> &nbsp;·&nbsp; this month ' + fmtCost(s.month_cost_usd) +
+      '<br>' + s.vocab_count + ' words from Anki';
   }).catch(function () {});
 }
 

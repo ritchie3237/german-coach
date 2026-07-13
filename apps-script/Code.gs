@@ -1,5 +1,5 @@
 /**
- * Lesestoff — German immersion reading coach backend.
+ * Lesestoff - German immersion reading coach backend.
  *
  * Generates a short daily German passage built from the vocab the user is
  * actually learning in Anki (deck "New", tag "vocab-de"), with a glossary and
@@ -7,16 +7,16 @@
  * cached per day so reopening the app never re-bills the API.
  *
  * Endpoints (deploy as Web app: Execute as Me, Anyone has access):
- *  - GET  ?action=passage&secret=…&level=B1[&date=YYYY-MM-DD][&fresh=1]
- *        → today's passage (generate-if-missing; fresh=1 forces a new one)
- *  - GET  ?action=stats&secret=…
- *        → month-to-date API spend, vocab count, passages generated, last sync
- *  - POST {action:"sync_vocab", secret, words:[…]}
- *        → desktop sync job replaces the vocab snapshot (read-only pull from Anki)
+ *  - GET  ?action=passage&secret=...&level=B1[&date=YYYY-MM-DD][&fresh=1]
+ *        -> today's passage (generate-if-missing; fresh=1 forces a new one)
+ *  - GET  ?action=stats&secret=...
+ *        -> month-to-date API spend, vocab count, passages generated, last sync
+ *  - POST {action:"sync_vocab", secret, words:[...]}
+ *        -> desktop sync job replaces the vocab snapshot (read-only pull from Anki)
  *
  * Setup:
  *  - Anthropic API key in Script Properties (ANTHROPIC_API_KEY).
- *  - Shared secret in Script Properties (APP_SECRET) — same value goes in the
+ *  - Shared secret in Script Properties (APP_SECRET) - same value goes in the
  *    PWA's config.js and the desktop sync script, so the Haiku proxy isn't open.
  *  Sheets (Vocab, Passages, Usage, Meta) are created automatically on first use.
  *
@@ -25,7 +25,7 @@
  * No Gmail, no Calendar, no Drive. The desktop job reads Anki read-only.
  */
 
-// Haiku 4.5 pricing (USD per million tokens) — used for the in-app spend display.
+// Haiku 4.5 pricing (USD per million tokens) - used for the in-app spend display.
 var PRICE_IN_PER_MTOK = 1.0;
 var PRICE_OUT_PER_MTOK = 5.0;
 
@@ -36,7 +36,7 @@ var LEVELS = ["A2", "B1", "B2", "C1"];
 var WORDS_PER_LEVEL = { A2: 5, B1: 6, B2: 7, C1: 8 };
 
 // Don't reuse a word in a passage if it was used within this many days (when the
-// pool is large enough to avoid it) — keeps daily passages feeling fresh.
+// pool is large enough to avoid it) - keeps daily passages feeling fresh.
 var REUSE_COOLDOWN_DAYS = 5;
 
 // ---------------------------------------------------------------- sheet access
@@ -137,7 +137,7 @@ function normLevel(lv) {
 
 function checkSecret(e, body) {
   var want = PropertiesService.getScriptProperties().getProperty("APP_SECRET");
-  if (!want) return true; // not configured → open (personal use); set APP_SECRET to lock down
+  if (!want) return true; // not configured -> open (personal use); set APP_SECRET to lock down
   var got = (e && e.parameter && e.parameter.secret) || (body && body.secret) || "";
   return String(got) === String(want);
 }
@@ -158,6 +158,7 @@ function doGet(e) {
 function statsPayload() {
   return {
     ok: true,
+    week_cost_usd: weekToDateCost(),
     month_cost_usd: monthToDateCost(),
     vocab_count: Math.max(0, getVocabSheet().getLastRow() - 1),
     passages_count: Math.max(0, getPassagesSheet().getLastRow() - 1),
@@ -254,7 +255,7 @@ var LEVEL_GUIDE = {
 function generatePassage(level, date) {
   var count = WORDS_PER_LEVEL[level] || 6;
   var words = selectWords(count);
-  if (!words.length) return { _err: "no vocab yet — run the Anki sync first" };
+  if (!words.length) return { _err: "no vocab yet - run the Anki sync first" };
 
   var targetLines = words.map(function (w) {
     return "- " + w.term + (w.gloss ? "  (" + w.gloss + ")" : "");
@@ -304,9 +305,9 @@ function generatePassage(level, date) {
     "You are a warm, engaging German reading-comprehension author writing for a motivated adult learner at CEFR level " +
     level + ". Write ONE short, natural, interesting passage in German that weaves in the target vocab words below so the " +
     "learner sees their own study words in real context. Vary the topic day to day (culture, daily life, work, travel, " +
-    "science, a small story) — do not default to the same subject. Length and complexity for this level: " +
+    "science, a small story) - do not default to the same subject. Length and complexity for this level: " +
     (LEVEL_GUIDE[level] || LEVEL_GUIDE.B1) + " " +
-    "Use each target word naturally (correct grammar, article, conjugation) — you may use most but not necessarily every one; " +
+    "Use each target word naturally (correct grammar, article, conjugation) - you may use most but not necessarily every one; " +
     "list the ones you used in used_terms. Then give a glossary (all target words plus anything else likely unknown at this " +
     "level), a natural English translation, and exactly 3 multiple-choice comprehension questions in German that test whether " +
     "the reader understood the passage (not trivia), each with 3 plausible options and the 0-based index of the correct one. " +
@@ -391,6 +392,28 @@ function monthToDateCost() {
   rows.forEach(function (r) {
     var ts = r[0];
     if (ts instanceof Date && ts.getMonth() === now.getMonth() && ts.getFullYear() === now.getFullYear()) {
+      total += Number(r[3]) || 0;
+    }
+  });
+  return Math.round(total * 10000) / 10000;
+}
+
+// Spend since the start of the current week (Sunday 00:00, script timezone).
+// Compares yyyy-MM-dd strings so it's DST-safe.
+function weekToDateCost() {
+  var sheet = getUsageSheet();
+  var last = sheet.getLastRow();
+  if (last < 2) return 0;
+  var tz = Session.getScriptTimeZone();
+  var now = new Date();
+  var isoDow = Number(Utilities.formatDate(now, tz, "u")); // 1=Mon ... 7=Sun
+  var daysSinceSunday = isoDow % 7; // Sun->0, Mon->1, ... Sat->6
+  var weekStart = Utilities.formatDate(new Date(now.getTime() - daysSinceSunday * 86400000), tz, "yyyy-MM-dd");
+  var rows = sheet.getRange(2, 1, last - 1, 4).getValues();
+  var total = 0;
+  rows.forEach(function (r) {
+    var ts = r[0];
+    if (ts instanceof Date && Utilities.formatDate(ts, tz, "yyyy-MM-dd") >= weekStart) {
       total += Number(r[3]) || 0;
     }
   });
