@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lesestoff">
+<title>Lesestoff</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+  :root {
+    --bg: #f6f5f1;
+    --card: #ffffff;
+    --ink: #1c2420;
+    --muted: #6b7a72;
+    --line: #e4e2da;
+    --accent: #2f6db3;
+    --accent-soft: #e7eef8;
+    --good: #157a4b;
+    --good-soft: #e3f2ea;
+    --bad: #b4533a;
+    --bad-soft: #f6e5df;
+    --radius: 16px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101614;
+      --card: #1a2320;
+      --ink: #e8ede9;
+      --muted: #8fa197;
+      --line: #2a352f;
+      --accent: #6fb2f0;
+      --accent-soft: #16324b;
+      --good: #4ade80;
+      --good-soft: #1d3328;
+      --bad: #e08b74;
+      --bad-soft: #3a241d;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--ink);
+    padding-bottom: calc(24px + env(safe-area-inset-bottom));
+    -webkit-text-size-adjust: 100%;
+  }
+  header {
+    padding: calc(16px + env(safe-area-inset-top)) 18px 4px;
+    max-width: 640px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  h1 { font-size: 24px; letter-spacing: -0.02em; }
+  h1 span { color: var(--accent); }
+  .pills { display: flex; gap: 7px; align-items: center; }
+  .pill {
+    font-size: 13px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); color: var(--ink);
+    white-space: nowrap; cursor: pointer; line-height: 1;
+  }
+  .pill.streak { color: var(--accent); }
+
+  main { max-width: 640px; margin: 0 auto; padding: 10px 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 16px 16px; margin-bottom: 12px;
+  }
+  .empty { color: var(--muted); text-align: center; padding: 46px 20px; font-size: 15px; line-height: 1.5; }
+
+  /* passage */
+  .ptitle { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin-bottom: 10px; line-height: 1.25; }
+  .controls { display: flex; gap: 8px; margin-bottom: 12px; }
+  .ctl {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+    border-radius: 999px; padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  .ctl.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .passage { font-size: 18px; line-height: 1.7; }
+  .passage .w { cursor: pointer; border-radius: 4px; padding: 0 1px; }
+  .passage .w.tapped { background: var(--accent-soft); color: var(--accent); }
+  .passage .w.target { text-decoration: underline; text-decoration-color: var(--accent); text-underline-offset: 3px; text-decoration-thickness: 2px; }
+  .translation {
+    margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line);
+    font-size: 15.5px; line-height: 1.6; color: var(--muted); display: none;
+  }
+  .translation.show { display: block; }
+
+  .sec-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 10px; }
+
+  /* glossary */
+  .gloss-row { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+  .gloss-row:last-child { border-bottom: none; }
+  .gloss-de { font-weight: 600; flex: none; min-width: 42%; }
+  .gloss-en { color: var(--muted); }
+
+  /* questions */
+  .q { margin-bottom: 18px; }
+  .q:last-child { margin-bottom: 4px; }
+  .q-text { font-size: 16px; font-weight: 600; line-height: 1.4; margin-bottom: 9px; }
+  .opt {
+    display: block; width: 100%; text-align: left; margin-bottom: 7px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink);
+    border-radius: 12px; padding: 11px 13px; font-size: 15.5px; cursor: pointer; line-height: 1.35;
+  }
+  .opt:disabled { cursor: default; }
+  .opt.correct { background: var(--good-soft); border-color: transparent; color: var(--good); font-weight: 600; }
+  .opt.wrong { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .q-why { font-size: 13.5px; color: var(--muted); margin-top: 6px; line-height: 1.45; display: none; }
+  .q-why.show { display: block; }
+
+  /* rating */
+  .rate-row { display: flex; gap: 8px; }
+  .rate {
+    flex: 1; border: 1px solid var(--line); background: transparent; color: var(--ink);
+    border-radius: 12px; padding: 13px 6px; font-size: 15px; font-weight: 700; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px; line-height: 1.1;
+  }
+  .rate .sub { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+  .rate.pick-easy.sel { background: var(--good-soft); border-color: transparent; color: var(--good); }
+  .rate.pick-ok.sel   { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  .rate.pick-hard.sel { background: var(--bad-soft); border-color: transparent; color: var(--bad); }
+  .again {
+    display: block; width: 100%; margin-top: 12px; text-align: center;
+    border: none; background: transparent; color: var(--accent); font-size: 14.5px; font-weight: 600; cursor: pointer;
+  }
+  .again:disabled { color: var(--muted); opacity: .6; }
+
+  .done-note { text-align: center; font-size: 15px; color: var(--good); font-weight: 600; margin-top: 4px; }
+
+  footer { max-width: 640px; margin: 8px auto 0; padding: 0 18px; color: var(--muted); font-size: 12.5px; text-align: center; line-height: 1.5; }
+
+  /* glossary tap tooltip */
+  #tip {
+    position: fixed; z-index: 40; max-width: 260px;
+    background: var(--ink); color: var(--bg); padding: 8px 12px; border-radius: 12px;
+    font-size: 14px; line-height: 1.35; opacity: 0; transform: translateY(4px);
+    transition: opacity .15s, transform .15s; pointer-events: none;
+  }
+  #tip.show { opacity: 1; transform: translateY(0); }
+  #tip .tde { font-weight: 700; }
+  #tip .ten { opacity: .85; }
+
+  #toast {
+    position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: 999px;
+    font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; white-space: nowrap;
+  }
+
+  /* settings sheet */
+  #sheet-wrap {
+    position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.35);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  #sheet-wrap.show { display: flex; }
+  #sheet {
+    background: var(--bg); width: 100%; max-width: 640px;
+    border-radius: 20px 20px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom));
+  }
+  #sheet h2 { font-size: 17px; margin-bottom: 14px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+  .lv-btns { display: flex; gap: 6px; }
+  .lv { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .lv.sel { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+  #sheet .close { display: block; width: 100%; margin-top: 16px; border: none; background: var(--accent); color: #fff; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  #sheet .reset { display: block; width: 100%; margin-top: 8px; border: none; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>Lese</span>stoff</h1>
+  <div class="pills">
+    <span class="pill streak" id="streak-pill" title="Daily streak">🔥 0</span>
+    <span class="pill" id="level-pill" title="Settings">B1</span>
+  </div>
+</header>
+
+<main id="main"><div class="empty">Loading today’s passage…</div></main>
+<footer id="footer"></footer>
+
+<div id="tip"><span class="tde"></span> <span class="ten"></span></div>
+<div id="toast"></div>
+
+<div id="sheet-wrap">
+  <div id="sheet">
+    <h2>Settings</h2>
+    <div class="set-row">
+      <span>Reading level</span>
+      <div class="lv-btns" id="lv-btns"></div>
+    </div>
+    <div class="set-row">
+      <span>Difficulty adapts to your ratings</span>
+      <span style="color:var(--muted);font-size:13px">auto</span>
+    </div>
+    <button class="close" id="sheet-close">Done</button>
+    <button class="reset" id="sheet-reset">Reset streak &amp; level</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script>
+var ENDPOINT = window.LESESTOFF_SCRIPT_URL || "";
+var SECRET = window.LESESTOFF_SECRET || "";
+var LEVELS = ["A2", "B1", "B2", "C1"];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+function toast(msg) {
+  var t = $("toast"); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(t._h); t._h = setTimeout(function () { t.style.opacity = 0; }, 2000);
+}
+
+// ---------------------------------------------------------------- local state
+// Difficulty is a float 0..3 over LEVELS; starts at B1 (1.0). Streak + history
+// live only on this device — no accounts, matching the least-privilege plan.
+var LS = {
+  get score() { var v = parseFloat(localStorage.getItem("ls_score")); return isNaN(v) ? 1.0 : v; },
+  set score(v) { localStorage.setItem("ls_score", String(Math.max(0, Math.min(3, v)))); },
+  get streak() { return parseInt(localStorage.getItem("ls_streak") || "0", 10); },
+  set streak(v) { localStorage.setItem("ls_streak", String(v)); },
+  get lastDone() { return localStorage.getItem("ls_last_done") || ""; },
+  set lastDone(v) { localStorage.setItem("ls_last_done", v); },
+  get manual() { return localStorage.getItem("ls_manual") === "1"; },
+  set manual(v) { localStorage.setItem("ls_manual", v ? "1" : "0"); },
+};
+
+function levelName() { return LEVELS[Math.max(0, Math.min(3, Math.round(LS.score)))]; }
+function todayStr() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function yesterdayStr() { var d = new Date(Date.now() - 86400000); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+
+function refreshPills() {
+  $("streak-pill").textContent = "🔥 " + LS.streak;
+  $("level-pill").textContent = levelName();
+}
+
+// ---------------------------------------------------------------- data
+var current = null;      // current passage object
+var glossIndex = {};     // lowercased German word -> {de, en}
+var completedToday = false;
+
+function api(params) {
+  var qs = Object.keys(params).map(function (k) { return k + "=" + encodeURIComponent(params[k]); }).join("&");
+  return fetch(ENDPOINT + "?" + qs + "&secret=" + encodeURIComponent(SECRET)).then(function (r) { return r.json(); });
+}
+
+function load(fresh) {
+  if (!ENDPOINT) { $("main").innerHTML = '<div class="empty">Backend not set up yet — see SETUP.md, then fill in config.js.</div>'; return; }
+  if (!fresh) $("main").innerHTML = '<div class="empty">Loading today’s passage…</div>';
+  var params = { action: "passage", level: levelName(), date: todayStr() };
+  if (fresh) params.fresh = "1";
+  api(params).then(function (data) {
+    if (!data.ok) throw new Error(data.error || "backend error");
+    current = data.passage;
+    completedToday = (LS.lastDone === todayStr());
+    buildGlossIndex();
+    render();
+    loadStats();
+  }).catch(function (err) {
+    $("main").innerHTML = '<div class="empty">Couldn’t load a passage.<br>' + esc(String(err.message || err)) +
+      '<br><br>Pull to refresh, or check that vocab has been synced from Anki.</div>';
+  });
+}
+
+function loadStats() {
+  api({ action: "stats" }).then(function (s) {
+    if (!s.ok) return;
+    var cost = s.month_cost_usd || 0;
+    var costStr = cost > 0 && cost < 0.005 ? "fractions of a cent" : "$" + cost.toFixed(2);
+    $("footer").innerHTML = s.vocab_count + " words from Anki · Claude spend this month: " + costStr;
+  }).catch(function () {});
+}
+
+function buildGlossIndex() {
+  glossIndex = {};
+  var entries = (current.glossary || []).slice();
+  (current.targets || []).forEach(function (t) { if (t.de) entries.push({ de: t.de, en: t.en || "" }); });
+  entries.forEach(function (g) {
+    // index every word token in the German side (drop articles), so tapping
+    // "Katze" finds the entry stored as "die Katze"
+    String(g.de).toLowerCase().split(/[^a-zäöüß]+/).forEach(function (tok) {
+      if (tok && tok.length > 1 && !/^(der|die|das|ein|eine|sich|zu|the)$/.test(tok) && !glossIndex[tok]) {
+        glossIndex[tok] = g;
+      }
+    });
+  });
+}
+
+// ---------------------------------------------------------------- render
+function render() {
+  var p = current;
+  var STOP = /^(der|die|das|ein|eine|einen|einem|sich|zu|the|to|of)$/;
+  var targetSet = {};
+  (p.targets || []).forEach(function (t) {
+    String(t.de).toLowerCase().split(/[^a-zäöüß]+/).forEach(function (tok) {
+      if (tok && tok.length > 2 && !STOP.test(tok)) targetSet[tok] = 1;
+    });
+  });
+
+  // tokenise passage into tappable word spans, preserving punctuation/whitespace
+  var passageHtml = String(p.passage || "").replace(/([A-Za-zÀ-ÿäöüÄÖÜß]+)/g, function (word) {
+    var key = word.toLowerCase();
+    var cls = "w" + (targetSet[key] ? " target" : "");
+    return '<span class="' + cls + '" data-w="' + esc(key) + '">' + esc(word) + "</span>";
+  });
+
+  var glossHtml = (p.glossary || []).map(function (g) {
+    return '<div class="gloss-row"><span class="gloss-de">' + esc(g.de) + '</span><span class="gloss-en">' + esc(g.en) + "</span></div>";
+  }).join("");
+
+  var qHtml = (p.questions || []).map(function (q, qi) {
+    var opts = (q.options || []).map(function (o, oi) {
+      return '<button class="opt" data-q="' + qi + '" data-o="' + oi + '">' + esc(o) + "</button>";
+    }).join("");
+    return '<div class="q" data-q="' + qi + '"><div class="q-text">' + (qi + 1) + ". " + esc(q.q) + "</div>" +
+      opts + '<div class="q-why">' + esc(q.why || "") + "</div></div>";
+  }).join("");
+
+  var ratingHtml = completedToday
+    ? '<div class="done-note">✓ Done today — 🔥 ' + LS.streak + ' day streak</div>' +
+      '<button class="again" id="again-btn">Read another passage →</button>'
+    : '<div class="sec-label">How did that feel?</div>' +
+      '<div class="rate-row">' +
+        '<button class="rate pick-hard" data-r="hard">Hard<span class="sub">too tough</span></button>' +
+        '<button class="rate pick-ok" data-r="ok">OK<span class="sub">just right</span></button>' +
+        '<button class="rate pick-easy" data-r="easy">Easy<span class="sub">breezed it</span></button>' +
+      '</div>' +
+      '<button class="again" id="again-btn">Skip &amp; read another →</button>';
+
+  $("main").innerHTML =
+    '<div class="card">' +
+      '<div class="ptitle">' + esc(p.title || "Heutiger Text") + "</div>" +
+      '<div class="controls">' +
+        '<button class="ctl" id="listen-btn">🔊 <span>Listen</span></button>' +
+        '<button class="ctl" id="trans-btn">👁 Translation</button>' +
+      "</div>" +
+      '<div class="passage" id="passage">' + passageHtml + "</div>" +
+      '<div class="translation" id="translation">' + esc(p.translation || "") + "</div>" +
+    "</div>" +
+    (glossHtml ? '<div class="card"><div class="sec-label">Today’s words · tap any word above</div>' + glossHtml + "</div>" : "") +
+    (qHtml ? '<div class="card"><div class="sec-label">Verständnis · comprehension</div>' + qHtml + "</div>" : "") +
+    '<div class="card">' + ratingHtml + "</div>";
+
+  bind();
+  refreshPills();
+}
+
+// ---------------------------------------------------------------- interactions
+var synth = window.speechSynthesis, deVoice = null, speaking = false;
+function pickVoice() {
+  if (!synth) return;
+  var vs = synth.getVoices();
+  deVoice = vs.filter(function (v) { return /de(-|_)/i.test(v.lang); }).sort(function (a, b) {
+    return (/google|siri|premium|enhanced/i.test(b.name) ? 1 : 0) - (/google|siri|premium|enhanced/i.test(a.name) ? 1 : 0);
+  })[0] || null;
+}
+if (synth) { pickVoice(); synth.onvoiceschanged = pickVoice; }
+
+function toggleListen() {
+  if (!synth) { toast("No speech support on this device"); return; }
+  var btn = $("listen-btn");
+  if (speaking) { synth.cancel(); speaking = false; btn.classList.remove("on"); btn.querySelector("span").textContent = "Listen"; return; }
+  var u = new SpeechSynthesisUtterance(current.passage || "");
+  u.lang = "de-DE"; if (deVoice) u.voice = deVoice; u.rate = 0.95;
+  u.onend = function () { speaking = false; btn.classList.remove("on"); btn.querySelector("span").textContent = "Listen"; };
+  u.onerror = u.onend;
+  synth.cancel(); synth.speak(u);
+  speaking = true; btn.classList.add("on"); btn.querySelector("span").textContent = "Stop";
+}
+
+function showTip(el, g) {
+  var tip = $("tip");
+  tip.querySelector(".tde").textContent = g.de;
+  tip.querySelector(".ten").textContent = "— " + g.en;
+  tip.classList.add("show");
+  var r = el.getBoundingClientRect();
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, r.left + r.width / 2 - tip.offsetWidth / 2)) + "px";
+  var top = r.top - tip.offsetHeight - 8;
+  tip.style.top = (top < 8 ? r.bottom + 8 : top) + "px";
+  clearTimeout(tip._h); tip._h = setTimeout(function () { tip.classList.remove("show"); }, 2600);
+}
+
+function bind() {
+  $("listen-btn").onclick = toggleListen;
+  $("trans-btn").onclick = function () {
+    var t = $("translation"); t.classList.toggle("show");
+    this.classList.toggle("on", t.classList.contains("show"));
+  };
+
+  document.querySelectorAll("#passage .w").forEach(function (el) {
+    el.onclick = function () {
+      document.querySelectorAll("#passage .w.tapped").forEach(function (x) { x.classList.remove("tapped"); });
+      var g = glossIndex[el.dataset.w];
+      if (g) { el.classList.add("tapped"); showTip(el, g); }
+      else { toast("“" + el.textContent + "” — not in today’s glossary"); }
+    };
+  });
+
+  document.querySelectorAll(".opt").forEach(function (btn) {
+    btn.onclick = function () {
+      var qi = +btn.dataset.q, oi = +btn.dataset.o;
+      var q = current.questions[qi];
+      var qEl = document.querySelector('.q[data-q="' + qi + '"]');
+      if (qEl.dataset.answered) return;
+      qEl.dataset.answered = "1";
+      qEl.querySelectorAll(".opt").forEach(function (o) {
+        o.disabled = true;
+        if (+o.dataset.o === q.answer) o.classList.add("correct");
+      });
+      if (oi !== q.answer) btn.classList.add("wrong");
+      qEl.querySelector(".q-why").classList.add("show");
+    };
+  });
+
+  var again = $("again-btn");
+  if (again) again.onclick = function () { again.disabled = true; toast("Writing a new passage…"); load(true); };
+
+  document.querySelectorAll(".rate").forEach(function (btn) {
+    btn.onclick = function () { rate(btn.dataset.r, btn); };
+  });
+}
+
+// ---------------------------------------------------------------- difficulty + streak
+function rate(r, btn) {
+  document.querySelectorAll(".rate").forEach(function (b) { b.classList.remove("sel"); });
+  btn.classList.add("sel");
+
+  if (!LS.manual) {
+    if (r === "easy") LS.score = LS.score + 0.34;
+    else if (r === "hard") LS.score = LS.score - 0.34;
+    else LS.score = LS.score + 0.05; // "ok" drifts up slowly as you stay comfortable
+  }
+
+  // streak: count today once; continue if yesterday was done, else restart
+  var today = todayStr();
+  if (LS.lastDone !== today) {
+    LS.streak = (LS.lastDone === yesterdayStr()) ? LS.streak + 1 : 1;
+    LS.lastDone = today;
+  }
+  completedToday = true;
+  refreshPills();
+
+  var msg = "🔥 " + LS.streak + " day" + (LS.streak === 1 ? "" : "s");
+  if (!LS.manual && (r === "easy" || r === "hard")) msg += " · level " + levelName();
+  setTimeout(function () {
+    render(); // re-render into the completed state (shows streak + "read another")
+    toast(msg);
+  }, 260);
+}
+
+// ---------------------------------------------------------------- settings
+function openSheet() {
+  var wrap = $("sheet-wrap"); wrap.classList.add("show");
+  var btns = $("lv-btns"); btns.innerHTML = "";
+  LEVELS.forEach(function (lv) {
+    var b = document.createElement("button");
+    b.className = "lv" + (lv === levelName() ? " sel" : "");
+    b.textContent = lv;
+    b.onclick = function () {
+      LS.manual = true;
+      LS.score = LEVELS.indexOf(lv);
+      refreshPills();
+      btns.querySelectorAll(".lv").forEach(function (x) { x.classList.remove("sel"); });
+      b.classList.add("sel");
+      toast("Level set to " + lv + " — regenerating");
+      load(true);
+    };
+    btns.appendChild(b);
+  });
+}
+$("level-pill").onclick = openSheet;
+$("streak-pill").onclick = openSheet;
+$("sheet-close").onclick = function () { $("sheet-wrap").classList.remove("show"); };
+$("sheet-wrap").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
+$("sheet-reset").onclick = function () {
+  if (!confirm("Reset your streak and difficulty level?")) return;
+  LS.streak = 0; LS.lastDone = ""; LS.score = 1.0; LS.manual = false;
+  $("sheet-wrap").classList.remove("show"); refreshPills(); toast("Reset"); render();
+};
+
+// ---------------------------------------------------------------- go
+document.addEventListener("click", function (e) {
+  if (!e.target.closest("#passage .w") && !e.target.closest("#tip")) $("tip").classList.remove("show");
+});
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+refreshPills();
+load(false);
+</script>
+</body>
+</html>

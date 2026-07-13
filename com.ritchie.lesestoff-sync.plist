@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.ritchie.lesestoff-sync</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>/Users/ritchie/german-coach/sync-anki.py</string>
+  </array>
+
+  <!-- Run daily at 5:45am so the day's words are fresh before morning reading.
+       StartInterval is not used; a single calendar trigger keeps it quiet. -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>5</integer>
+    <key>Minute</key><integer>45</integer>
+  </dict>
+
+  <!-- If the Mac was asleep at 5:45, run once on wake. -->
+  <key>RunAtLoad</key>
+  <false/>
+
+  <key>StandardOutPath</key>
+  <string>/Users/ritchie/Library/Logs/lesestoff-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/ritchie/Library/Logs/lesestoff-sync.log</string>
+</dict>
+</plist>
