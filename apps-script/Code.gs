@@ -105,7 +105,7 @@ function readVocab() {
       interval: Number(r[4]) || 0,
       reps: Number(r[5]) || 0,
       is_new: r[6] === true || r[6] === "TRUE" || r[6] === 1,
-      last_used: r[7] ? String(r[7]).slice(0, 10) : "",
+      last_used: r[7] ? toDateStr(r[7]) : "",
     };
   });
 }
@@ -114,6 +114,13 @@ function readVocab() {
 
 function todayStr() {
   return Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+}
+
+// Sheets silently coerces a "yyyy-MM-dd" string cell into a Date. Normalize
+// whatever comes back (Date or string) to a "yyyy-MM-dd" string for comparison.
+function toDateStr(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return String(v).slice(0, 10);
 }
 
 function daysBetween(aStr, bStr) {
@@ -192,7 +199,7 @@ function findPassage(date) {
   if (last < 2) return null;
   var rows = sheet.getRange(2, 1, last - 1, PASSAGE_HEADERS.length).getValues();
   for (var i = rows.length - 1; i >= 0; i--) {
-    if (String(rows[i][1]).slice(0, 10) === date) {
+    if (toDateStr(rows[i][1]) === date) {
       try { return JSON.parse(rows[i][4]); } catch (e) { return null; }
     }
   }
