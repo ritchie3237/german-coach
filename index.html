@@ -162,8 +162,11 @@
   }
   #sheet h2, #words-sheet h2 { font-size: 17px; margin-bottom: 14px; }
   .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
-  .lv-btns { display: flex; gap: 6px; }
-  .lv { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 7px 12px; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .set-col { flex-direction: column; align-items: stretch; gap: 10px; }
+  #mode-label { color: var(--accent); font-weight: 700; }
+  .hint-line { font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+  .lv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lv { flex: 1; min-width: 52px; text-align: center; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 8px 6px; font-size: 14px; font-weight: 700; cursor: pointer; }
   .lv.sel { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
   #sheet .close, #words-sheet .close { display: block; width: 100%; margin-top: 16px; border: none; background: var(--accent); color: #fff; border-radius: 12px; padding: 13px; font-size: 15px; font-weight: 700; cursor: pointer; }
   #sheet .reset { display: block; width: 100%; margin-top: 8px; border: none; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -212,13 +215,10 @@
 <div id="sheet-wrap">
   <div id="sheet">
     <h2>Settings</h2>
-    <div class="set-row">
-      <span>Reading level</span>
+    <div class="set-row set-col">
+      <span>Reading level · <span id="mode-label">auto</span></span>
       <div class="lv-btns" id="lv-btns"></div>
-    </div>
-    <div class="set-row">
-      <span>Difficulty adapts to your ratings</span>
-      <span style="color:var(--muted);font-size:13px">auto</span>
+      <div class="hint-line">Tap a level to pin it, or “Auto” to let your Easy/OK/Hard ratings drive it (from wherever it is now — your streak stays).</div>
     </div>
     <button class="close" id="sheet-close">Done</button>
     <button class="reset" id="sheet-reset">Reset streak &amp; level</button>
@@ -519,20 +519,40 @@ function rate(r, btn) {
 
 // ---------------------------------------------------------------- settings
 function openSheet() {
-  var wrap = $("sheet-wrap"); wrap.classList.add("show");
+  $("sheet-wrap").classList.add("show");
+  renderLevelBtns();
+}
+
+// Auto chip + the four CEFR levels. In auto mode the Auto chip and the current
+// level are both highlighted ("Auto, currently at B2"); in manual mode only the
+// pinned level is. Tapping Auto resumes adaptation from the current level.
+function renderLevelBtns() {
   var btns = $("lv-btns"); btns.innerHTML = "";
+  $("mode-label").textContent = LS.manual ? "manual" : "auto";
+
+  var auto = document.createElement("button");
+  auto.className = "lv" + (!LS.manual ? " sel" : "");
+  auto.textContent = "Auto";
+  auto.onclick = function () {
+    LS.manual = false;
+    refreshPills();
+    renderLevelBtns();
+    toast("Auto on — adapting from " + levelName());
+  };
+  btns.appendChild(auto);
+
   LEVELS.forEach(function (lv) {
     var b = document.createElement("button");
     b.className = "lv" + (lv === levelName() ? " sel" : "");
     b.textContent = lv;
     b.onclick = function () {
+      var changed = lv !== levelName();
       LS.manual = true;
       LS.score = LEVELS.indexOf(lv);
       refreshPills();
-      btns.querySelectorAll(".lv").forEach(function (x) { x.classList.remove("sel"); });
-      b.classList.add("sel");
-      toast("Level set to " + lv + " — regenerating");
-      load(true);
+      renderLevelBtns();
+      if (changed) { toast("Level pinned to " + lv + " — regenerating"); load(true); }
+      else { toast("Level pinned to " + lv); }
     };
     btns.appendChild(b);
   });
