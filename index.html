@@ -163,7 +163,6 @@
   #sheet h2, #words-sheet h2 { font-size: 17px; margin-bottom: 14px; }
   .set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
   .set-col { flex-direction: column; align-items: stretch; gap: 10px; }
-  #mode-label { color: var(--accent); font-weight: 700; }
   .hint-line { font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
   .lv-btns { display: flex; gap: 6px; flex-wrap: wrap; }
   .lv { flex: 1; min-width: 52px; text-align: center; border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 10px; padding: 8px 6px; font-size: 14px; font-weight: 700; cursor: pointer; }
@@ -216,9 +215,9 @@
   <div id="sheet">
     <h2>Settings</h2>
     <div class="set-row set-col">
-      <span>Reading level · <span id="mode-label">auto</span></span>
+      <span>Reading level</span>
       <div class="lv-btns" id="lv-btns"></div>
-      <div class="hint-line">Tap a level to pin it, or “Auto” to let your Easy/OK/Hard ratings drive it (from wherever it is now — your streak stays).</div>
+      <div class="hint-line">Difficulty adapts to your Easy / OK / Hard ratings. Tap a level to give it a boost in that direction — points toward that level, not an instant jump. It stays adaptive the whole time.</div>
     </div>
     <button class="close" id="sheet-close">Done</button>
     <button class="reset" id="sheet-reset">Reset streak &amp; level</button>
@@ -257,8 +256,6 @@ var LS = {
   set streak(v) { localStorage.setItem("ls_streak", String(v)); },
   get lastDone() { return localStorage.getItem("ls_last_done") || ""; },
   set lastDone(v) { localStorage.setItem("ls_last_done", v); },
-  get manual() { return localStorage.getItem("ls_manual") === "1"; },
-  set manual(v) { localStorage.setItem("ls_manual", v ? "1" : "0"); },
 };
 
 function levelName() { return LEVELS[Math.max(0, Math.min(3, Math.round(LS.score)))]; }
@@ -494,11 +491,9 @@ function rate(r, btn) {
   document.querySelectorAll(".rate").forEach(function (b) { b.classList.remove("sel"); });
   btn.classList.add("sel");
 
-  if (!LS.manual) {
-    if (r === "easy") LS.score = LS.score + 0.34;
-    else if (r === "hard") LS.score = LS.score - 0.34;
-    else LS.score = LS.score + 0.05; // "ok" drifts up slowly as you stay comfortable
-  }
+  if (r === "easy") LS.score = LS.score + 0.34;
+  else if (r === "hard") LS.score = LS.score - 0.34;
+  else LS.score = LS.score + 0.05; // "ok" drifts up slowly as you stay comfortable
 
   // streak: count today once; continue if yesterday was done, else restart
   var today = todayStr();
@@ -510,7 +505,7 @@ function rate(r, btn) {
   refreshPills();
 
   var msg = "🔥 " + LS.streak + " day" + (LS.streak === 1 ? "" : "s");
-  if (!LS.manual && (r === "easy" || r === "hard")) msg += " · level " + levelName();
+  if (r === "easy" || r === "hard") msg += " · level " + levelName();
   setTimeout(function () {
     render(); // re-render into the completed state (shows streak + "read another")
     toast(msg);
@@ -523,36 +518,20 @@ function openSheet() {
   renderLevelBtns();
 }
 
-// Auto chip + the four CEFR levels. In auto mode the Auto chip and the current
-// level are both highlighted ("Auto, currently at B2"); in manual mode only the
-// pinned level is. Tapping Auto resumes adaptation from the current level.
+// The four CEFR levels, current one highlighted. It's always adaptive — tapping
+// a level doesn't jump there, it just adds a boost of points toward it (a third
+// of the way), which your Easy/OK/Hard ratings then keep building on.
 function renderLevelBtns() {
   var btns = $("lv-btns"); btns.innerHTML = "";
-  $("mode-label").textContent = LS.manual ? "manual" : "auto";
-
-  var auto = document.createElement("button");
-  auto.className = "lv" + (!LS.manual ? " sel" : "");
-  auto.textContent = "Auto";
-  auto.onclick = function () {
-    LS.manual = false;
-    refreshPills();
-    renderLevelBtns();
-    toast("Auto on — adapting from " + levelName());
-  };
-  btns.appendChild(auto);
-
-  LEVELS.forEach(function (lv) {
+  LEVELS.forEach(function (lv, idx) {
     var b = document.createElement("button");
     b.className = "lv" + (lv === levelName() ? " sel" : "");
     b.textContent = lv;
     b.onclick = function () {
-      var changed = lv !== levelName();
-      LS.manual = true;
-      LS.score = LEVELS.indexOf(lv);
+      LS.score = LS.score + (idx - LS.score) / 3; // boost a third of the way toward it
       refreshPills();
       renderLevelBtns();
-      if (changed) { toast("Level pinned to " + lv + " — regenerating"); load(true); }
-      else { toast("Level pinned to " + lv); }
+      toast("Boosted toward " + lv + " · now " + levelName());
     };
     btns.appendChild(b);
   });
@@ -563,7 +542,7 @@ $("sheet-close").onclick = function () { $("sheet-wrap").classList.remove("show"
 $("sheet-wrap").onclick = function (e) { if (e.target === this) this.classList.remove("show"); };
 $("sheet-reset").onclick = function () {
   if (!confirm("Reset your streak and difficulty level?")) return;
-  LS.streak = 0; LS.lastDone = ""; LS.score = 1.0; LS.manual = false;
+  LS.streak = 0; LS.lastDone = ""; LS.score = 1.0;
   $("sheet-wrap").classList.remove("show"); refreshPills(); toast("Reset"); render();
 };
 
